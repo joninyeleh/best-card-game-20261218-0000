@@ -1,3 +1,5 @@
+// Rule Flip entry program: hands the static card game and its screenshots to the grader.
+// The winning card rewrites the next round's rule; see game/index.html for the duel itself.
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
