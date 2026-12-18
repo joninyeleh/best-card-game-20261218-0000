@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rule Flip — the card that rewrites the next round</title>
+<meta name="description" content="Rule Flip: an original card duel. Win a round and your winning card flips the rule for the next round. First to 18.">
+<style>
+  :root{
+    --ember:#ff5a3c; --frost:#38b6ff; --volt:#ffc21f; --grove:#3ddc84;
+    --ink:#10131f; --paper:#fffaf0; --muted:#aab4d4; --gold:#ffd34d;
+    --card-w:clamp(58px,15.5vw,106px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:#f4f6ff; overflow-x:hidden;
+    background:
+      radial-gradient(900px 520px at 50% -10%, #3b2a7a 0%, transparent 60%),
+      radial-gradient(760px 520px at 85% 110%, #0d5c63 0%, transparent 55%),
+      radial-gradient(700px 500px at 8% 105%, #5c1d4e 0%, transparent 55%),
+      linear-gradient(160deg,#141833 0%,#0d1026 55%,#0a1a24 100%);
+    min-height:100dvh;
+  }
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.16;
+    background-image:radial-gradient(circle at 1px 1px,#fff 1px,transparent 1.6px);
+    background-size:34px 34px;}
+  #app{position:relative;max-width:1160px;margin:0 auto;padding:10px 14px 14px;
+    display:flex;flex-direction:column;gap:6px;min-height:100dvh}
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  button:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:10px}
+
+  /* ---------- top bar ---------- */
+  #topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .logo{font-weight:900;letter-spacing:.06em;font-size:clamp(18px,3vw,26px);line-height:1}
+  .logo .flip-word{color:var(--gold);display:inline-block;animation:logoFlip 5s ease-in-out infinite}
+  @keyframes logoFlip{0%,86%,100%{transform:rotateX(0)}92%{transform:rotateX(88deg)}96%{transform:rotateX(0)}}
+  .logo small{display:block;font-size:10px;letter-spacing:.22em;color:var(--muted);font-weight:700;margin-top:3px}
+  .spacer{flex:1}
+  .seg{display:flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+    border-radius:999px;padding:3px;gap:2px}
+  .seg button{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:800;color:var(--muted)}
+  .seg button[aria-pressed="true"]{background:var(--gold);color:#231a00}
+  .icon-btn{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.16);font-size:17px;display:grid;place-items:center}
+  .icon-btn:hover{background:rgba(255,255,255,.16)}
+
+  /* ---------- scoreboard + rule banner ---------- */
+  #scoreboard{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+  .side{background:rgba(10,13,32,.55);border:1px solid rgba(255,255,255,.14);border-radius:16px;
+    padding:8px 14px 10px;min-width:0}
+  .side .who{font-size:11px;font-weight:900;letter-spacing:.2em;color:var(--muted);display:flex;justify-content:space-between}
+  .side .pts{font-size:clamp(26px,4.5vw,38px);font-weight:900;line-height:1.05}
+  .side.you .pts{color:#7ee2a8}.side.cpu .pts{color:#ff9d8a}
+  .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;width:0;border-radius:99px;transition:width .7s cubic-bezier(.2,.9,.3,1.2)}
+  .side.you .bar i{background:linear-gradient(90deg,#2fbf71,#7ee2a8)}
+  .side.cpu .bar i{background:linear-gradient(90deg,#ff5a3c,#ffb03a)}
+  #ruleBanner{perspective:600px;min-width:min(320px,44vw)}
+  #ruleInner{height:100%;border-radius:16px;padding:8px 18px 10px;text-align:center;color:#14100a;
+    background:linear-gradient(150deg,#ffe9a8,var(--gold) 55%,#f5a623);
+    box-shadow:0 10px 28px rgba(245,166,35,.35),inset 0 1px 0 #fff8;
+    transform-origin:center;transition:background .3s}
+  #ruleInner.flipping{animation:ruleFlip .55s ease}
+  @keyframes ruleFlip{0%{transform:rotateX(0)}45%{transform:rotateX(88deg) scale(.96)}100%{transform:rotateX(0)}}
+  #ruleKicker{font-size:10px;font-weight:900;letter-spacing:.26em;opacity:.75}
+  #ruleLabel{font-size:clamp(22px,4.6vw,36px);font-weight:1000;letter-spacing:.02em;line-height:1.05;white-space:nowrap}
+  #ruleSub{font-size:12.5px;font-weight:700;opacity:.8}
+  #ruleInner[data-rule="high"]{background:linear-gradient(150deg,#ffc4b2,#ff7a52 55%,#e83e1d);color:#2b0d04}
+  #ruleInner[data-rule="low"]{background:linear-gradient(150deg,#c9efff,#5cc4ff 55%,#1d86e8);color:#04263b}
+  #ruleInner[data-rule="even"]{background:linear-gradient(150deg,#fff0b3,#ffd34d 55%,#f0a500);color:#2e2000}
+  #ruleInner[data-rule="odd"]{background:linear-gradient(150deg,#c6ffd9,#5ce89a 55%,#17b364);color:#04331a}
+
+  /* ---------- table rows ---------- */
+  .row-label{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:900;
+    letter-spacing:.2em;color:var(--muted)}
+  .row-label .avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+    font-size:14px;background:linear-gradient(145deg,#ff7a52,#b23a8f);border:2px solid #ffffff55}
+  .row-label.you-label .avatar{background:linear-gradient(145deg,#2fbf71,#1d86e8)}
+  #oppRow,#handRow{display:flex;justify-content:center;gap:clamp(6px,1.6vw,14px);align-items:flex-end}
+  #oppRow{min-height:calc(clamp(44px,10.5vw,66px)*1.4)}
+  #handRow{min-height:calc(var(--card-w)*1.4 + 8px);align-items:flex-start;padding-top:8px}
+
+  /* ---------- cards ---------- */
+  .card{position:relative;width:var(--card-w);aspect-ratio:5/7;border-radius:calc(var(--card-w)*.11);
+    flex:0 0 auto;perspective:700px}
+  .card .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.3,1.15)}
+  .card.face-down .inner{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    overflow:hidden;display:flex;flex-direction:column}
+  .face.front{background:linear-gradient(165deg,#fffdf6,var(--paper) 45%,#f3e7cf);
+    color:var(--ink);border:3px solid var(--clan,#999);
+    box-shadow:0 10px 22px rgba(0,0,0,.45),inset 0 0 0 2px #fff}
+  .face.front::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(120% 70% at 50% -10%,var(--clan-soft,transparent),transparent 60%)}
+  .face.back{transform:rotateY(180deg);border:3px solid #cfd6ff;
+    background:
+      repeating-linear-gradient(45deg,#ffffff14 0 6px,transparent 6px 12px),
+      repeating-linear-gradient(-45deg,#ffffff14 0 6px,transparent 6px 12px),
+      linear-gradient(160deg,#3b2a7a,#17204d 60%,#0d5c63);
+    box-shadow:0 10px 22px rgba(0,0,0,.45);align-items:center;justify-content:center}
+  .face.back .mono{font-weight:1000;font-size:calc(var(--card-w)*.34);color:#ffd34d;
+    text-shadow:0 3px 0 #00000055;letter-spacing:-.04em}
+  .face.back .mono-sub{font-size:calc(var(--card-w)*.085);font-weight:900;letter-spacing:.3em;color:#cfd6ff}
+  .corner{position:absolute;top:5%;left:7%;z-index:2;text-align:center;line-height:1;
+    font-weight:1000;font-size:calc(var(--card-w)*.21);color:var(--clan)}
+  .corner svg{display:block;width:calc(var(--card-w)*.17);height:calc(var(--card-w)*.17);margin:1px auto 0}
+  .corner.br{left:auto;right:7%;top:auto;bottom:16%;transform:rotate(180deg)}
+  .big-num{position:relative;z-index:1;text-align:center;font-weight:1000;line-height:.95;
+    font-size:calc(var(--card-w)*.52);margin-top:16%;color:var(--ink);
+    text-shadow:0 2px 0 #ffffff,0 4px 10px #0002}
+  .clan-name{position:relative;z-index:1;text-align:center;font-weight:900;letter-spacing:.24em;
+    font-size:calc(var(--card-w)*.105);color:var(--clan)}
+  .clan-icon{position:relative;z-index:1;display:flex;justify-content:center;margin-top:2%}
+  .clan-icon svg{width:calc(var(--card-w)*.3);height:calc(var(--card-w)*.3)}
+  .next-rule{position:relative;z-index:2;margin-top:auto;text-align:center;color:#fff;font-weight:900;
+    font-size:calc(var(--card-w)*.093);letter-spacing:.05em;padding:7% 2% 8%;
+    background:var(--clan);line-height:1.15}
+  .next-rule small{display:block;font-size:.78em;opacity:.85;letter-spacing:.18em}
+  .bonus-badge{position:absolute;z-index:3;top:6%;right:6%;background:#14100a;color:var(--gold);
+    font-weight:1000;font-size:calc(var(--card-w)*.13);padding:2px 7px;border-radius:99px;
+    box-shadow:0 4px 10px #0006;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
+  .card.small{--card-w:clamp(44px,10.5vw,66px)}
+  .card.arena-card{--card-w:clamp(80px,19vw,114px)}
+  button.card{padding:0;text-align:inherit}
+  button.card.playable{cursor:pointer;transition:transform .16s ease}
+  button.card.playable:hover,button.card.playable:focus-visible{transform:translateY(-14px) rotate(-1deg)}
+  button.card.playable:hover .face.front{box-shadow:0 22px 34px rgba(0,0,0,.5),0 0 0 3px var(--gold)}
+  .card.dealing{animation:deal .5s cubic-bezier(.2,.9,.3,1.1) backwards}
+  @keyframes deal{from{transform:translateY(-46px) rotate(-7deg) scale(.7);opacity:0}}
+  .card.winner .face.front{box-shadow:0 0 0 4px var(--gold),0 18px 38px rgba(255,211,77,.45)}
+  .card.winner{animation:winPulse .6s ease}
+  @keyframes winPulse{30%{transform:translateY(-10px) scale(1.06)}}
+  .card.loser{filter:saturate(.45) brightness(.82)}
+  .pts-fly{position:absolute;z-index:5;left:50%;top:-6px;transform:translateX(-50%);
+    font-weight:1000;font-size:26px;color:var(--gold);text-shadow:0 2px 8px #000;
+    animation:flyUp 1.3s ease forwards;pointer-events:none;white-space:nowrap}
+  @keyframes flyUp{to{transform:translate(-50%,-52px);opacity:0}}
+
+  /* ---------- arena ---------- */
+  #arena{display:flex;align-items:center;justify-content:center;gap:clamp(10px,4vw,44px);
+    background:radial-gradient(60% 90% at 50% 50%,rgba(46,160,113,.20),rgba(10,13,32,.35) 75%);
+    border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:10px 10px 8px}
+  .slot{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .slot .slot-label{font-size:10px;font-weight:900;letter-spacing:.24em;color:var(--muted)}
+  .slot-empty{width:clamp(80px,19vw,114px);aspect-ratio:5/7;border-radius:15px;
+    border:2.5px dashed rgba(255,255,255,.28);display:grid;place-items:center;
+    color:rgba(255,255,255,.35);font-size:34px;font-weight:1000}
+  #vsBadge{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+    background:linear-gradient(145deg,#ffd34d,#f08c00);color:#2e2000;font-weight:1000;font-size:17px;
+    box-shadow:0 8px 20px rgba(240,140,0,.4);border:3px solid #fff3}
+  #message{text-align:center;font-size:clamp(15px,2.6vw,20px);font-weight:800;min-height:1.35em}
+  #message .hl{color:var(--gold)}
+  #hint{text-align:center;color:var(--muted);font-size:13px;font-weight:600;min-height:1.3em}
+  #hint b{color:#e8ecff}
+  kbd{background:#ffffff1c;border:1px solid #ffffff33;border-bottom-width:2px;border-radius:5px;
+    padding:0 5px;font-size:11px;font-family:inherit}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;
+    background:rgba(6,8,20,.62);backdrop-filter:blur(3px)}
+  .overlay[hidden]{display:none}
+  .panel{width:min(780px,96vw);max-height:94dvh;overflow:auto;text-align:center;border-radius:26px;
+    padding:clamp(18px,4vw,36px);background:linear-gradient(165deg,#232a5e,#141833 60%,#0d2b33);
+    border:1px solid rgba(255,255,255,.22);box-shadow:0 30px 80px rgba(0,0,0,.6);
+    animation:panelIn .45s cubic-bezier(.2,1.2,.3,1)}
+  @keyframes panelIn{from{transform:translateY(26px) scale(.96);opacity:0}}
+  .panel h1{margin:0;font-size:clamp(44px,10vw,84px);font-weight:1000;letter-spacing:.01em;line-height:.98}
+  .panel h1 .flip-word{color:var(--gold)}
+  .tagline{font-size:clamp(15px,3vw,20px);font-weight:700;color:#dfe5ff;margin:10px auto 4px;max-width:560px}
+  .tagline .hl{color:var(--gold)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 6px}
+  .step{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;
+    padding:12px 10px;text-align:left}
+  .step .n{width:26px;height:26px;border-radius:50%;background:var(--gold);color:#231a00;
+    font-weight:1000;display:grid;place-items:center;margin-bottom:7px}
+  .step b{display:block;font-size:14.5px;margin-bottom:3px}
+  .step span{font-size:12.5px;color:var(--muted);font-weight:600;line-height:1.35;display:block}
+  .clan-legend{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:12px 0 2px}
+  .clan-chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;
+    padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.08);border:1.5px solid var(--clan)}
+  .clan-chip svg{width:15px;height:15px}
+  .big-btn{display:inline-block;margin-top:18px;padding:15px 44px;border-radius:999px;
+    background:linear-gradient(150deg,#ffe9a8,var(--gold) 55%,#f5a623);color:#231a00;
+    font-size:clamp(18px,3.4vw,23px);font-weight:1000;letter-spacing:.03em;
+    box-shadow:0 14px 34px rgba(245,166,35,.45);transition:transform .15s}
+  .big-btn:hover{transform:translateY(-2px) scale(1.03)}
+  .panel .fine{color:var(--muted);font-size:12.5px;font-weight:600;margin-top:14px;line-height:1.6}
+  .level-pick{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+  .level-pick button{padding:9px 18px;border-radius:999px;font-weight:900;font-size:14px;
+    background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.2);color:var(--muted)}
+  .level-pick button[aria-pressed="true"]{background:var(--gold);color:#231a00;border-color:var(--gold)}
+  .final-score{font-size:clamp(34px,8vw,56px);font-weight:1000;margin:6px 0 0}
+  .final-score .you-n{color:#7ee2a8}.final-score .cpu-n{color:#ff9d8a}
+  #endTitle.win{color:#7ee2a8}#endTitle.loss{color:#ff9d8a}
+  .confetti{position:fixed;top:-14px;z-index:30;width:10px;height:16px;border-radius:2px;
+    pointer-events:none;animation:fall linear forwards}
+  @keyframes fall{to{transform:translateY(108dvh) rotate(720deg);opacity:.85}}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  body.shot *{animation-duration:0s !important;transition-duration:0s !important}
+  body.shot .confetti{animation:none !important}
+
+  @media (max-width:640px){
+    #app{padding:8px 8px 10px;gap:6px}
+    .steps{grid-template-columns:1fr;gap:7px}
+    .step{display:flex;gap:10px;align-items:flex-start;padding:9px 12px}
+    .step .n{flex:0 0 auto;margin:0}
+    #scoreboard{gap:7px;grid-template-columns:62px 1fr 62px}
+    .side{padding:6px 9px 8px}
+    .side .who span:last-child{display:none}
+    #cpuName{font-size:0}
+    #cpuName::after{content:"CPU";font-size:11px}
+    #ruleInner{padding:6px 8px 8px}
+    #ruleLabel{font-size:clamp(19px,6vw,26px)}
+    #ruleBanner{min-width:0}
+    .icon-btn{width:32px;height:32px;font-size:14px}
+    #topbar{gap:6px}
+    #vsBadge{width:40px;height:40px;font-size:14px}
+    .logo small{display:none}
+    .seg button{padding:5px 8px;font-size:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.01s !important;transition-duration:.01s !important}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="logo">RULE <span class="flip-word">FLIP</span><small>THE CARD THAT REWRITES THE NEXT ROUND</small></div>
+    <div class="spacer"></div>
+    <div class="seg" id="levelSeg" role="group" aria-label="CPU difficulty">
+      <button type="button" data-level="rookie" aria-pressed="false">Rookie</button>
+      <button type="button" data-level="adept" aria-pressed="true">Adept</button>
+      <button type="button" data-level="master" aria-pressed="false">Master</button>
+    </div>
+    <button type="button" class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
+    <button type="button" class="icon-btn" id="restartBtn" aria-label="Restart match" title="Restart (R)">↻</button>
+  </header>
+
+  <section id="scoreboard" aria-label="Score and current rule">
+    <div class="side you">
+      <div class="who"><span>YOU</span><span id="recordYou"></span></div>
+      <div class="pts" id="scoreYou">0</div>
+      <div class="bar"><i id="barYou"></i></div>
+    </div>
+    <div id="ruleBanner">
+      <div id="ruleInner" data-rule="high">
+        <div id="ruleKicker">THIS ROUND'S RULE</div>
+        <div id="ruleLabel">HIGHEST WINS</div>
+        <div id="ruleSub">Bigger number takes the round</div>
+      </div>
+    </div>
+    <div class="side cpu">
+      <div class="who"><span id="cpuName">CPU · ADEPT</span><span id="roundInfo">ROUND 1</span></div>
+      <div class="pts" id="scoreCpu">0</div>
+      <div class="bar"><i id="barCpu"></i></div>
+    </div>
+  </section>
+
+  <div class="row-label"><span class="avatar">🤖</span><span id="oppLabel">CPU HAND</span>
+    <span class="spacer"></span><span id="deckInfo">DECK 26</span></div>
+  <div id="oppRow" aria-label="Opponent hand"></div>
+
+  <div id="arena">
+    <div class="slot"><div id="slotCpu"></div><div class="slot-label">CPU PLAYS</div></div>
+    <div id="vsBadge">VS</div>
+    <div class="slot"><div id="slotYou"></div><div class="slot-label">YOU PLAY</div></div>
+  </div>
+  <div id="message" aria-live="polite"></div>
+
+  <div class="row-label you-label"><span class="avatar">🙂</span><span>YOUR HAND — TAP A CARD TO PLAY IT</span>
+    <span class="spacer"></span><span>FIRST TO 18</span></div>
+  <div id="handRow" aria-label="Your hand"></div>
+  <div id="hint"></div>
+  <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+</div>
+
+<div class="overlay" id="titleOverlay">
+  <div class="panel" role="dialog" aria-labelledby="gameTitle">
+    <h1 id="gameTitle">RULE <span class="flip-word">FLIP</span></h1>
+    <p class="tagline">Win the round, and <span class="hl">your winning card rewrites the rule</span> for the next one. First to <b>18</b>.</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><div><b>Read the rule</b><span>The banner says what wins this round: highest, lowest, even +10 or odd +10.</span></div></div>
+      <div class="step"><div class="n">2</div><div><b>Play one card</b><span>Tap a card from your hand. Round winner scores +3 (a draw: +1 each).</span></div></div>
+      <div class="step"><div class="n">3</div><div><b>Flip the rule</b><span>The winner's clan sets next round's rule — it's printed on every card. Plan the flip!</span></div></div>
+    </div>
+    <div class="clan-legend" id="clanLegend"></div>
+    <div class="level-pick" id="levelPick" role="group" aria-label="Choose CPU difficulty">
+      <button type="button" data-level="rookie" aria-pressed="false">🌱 Rookie</button>
+      <button type="button" data-level="adept" aria-pressed="true">⚔️ Adept</button>
+      <button type="button" data-level="master" aria-pressed="false">👑 Master</button>
+    </div>
+    <button type="button" class="big-btn" id="playBtn">▶&nbsp; PLAY NOW</button>
+    <p class="fine">Mouse / touch, or keys <kbd>1</kbd>–<kbd>5</kbd> to play a card · <kbd>M</kbd> sound · <kbd>R</kbd> restart<br>
+    A match takes about 2–4 minutes. Sound is synthesized live — no downloads, works offline.</p>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay" hidden>
+  <div class="panel" role="dialog" aria-labelledby="endTitle">
+    <h1 id="endTitle">YOU WIN!</h1>
+    <p class="tagline" id="endLine"></p>
+    <div class="final-score"><span class="you-n" id="finalYou">18</span> — <span class="cpu-n" id="finalCpu">9</span></div>
+    <p class="fine" id="endStats"></p>
+    <button type="button" class="big-btn" id="rematchBtn">↻&nbsp; REMATCH</button>
+    <p class="fine">Tip: sometimes losing a round on purpose flips the rule to one your hand loves.</p>
+  </div>
+</div>
+<script>
+'use strict';
+/* ================= Rule Flip — pure game logic (no DOM) =================
+   Original duel: each round both sides play one card. The banner rule
+   (highest / lowest / even+10 / odd+10) decides the winner, who scores +3.
+   The winning card's clan then FLIPS the rule for the next round, so every
+   card is both a weapon now and a law for later. First to 18 wins. */
+const TARGET = 18, HAND_SIZE = 5, WIN_PTS = 3, DRAW_PTS = 1;
+const CLANS = {
+  ember: { name:'EMBER', rule:'high', color:'#ff5a3c', soft:'rgba(255,90,60,.22)',
+    icon:'<svg viewBox="0 0 24 24" fill="#ff5a3c" aria-hidden="true"><path d="M12 2.2c.9 3.4-3.6 5.1-3.6 8.4a3.7 3.7 0 0 0 7.4 0c0-1.3-.6-2.4-1.3-3.4 2.1 1.3 3.5 3.4 3.5 6A6.1 6.1 0 0 1 5.8 13.6C5.8 8.4 10.6 6.4 12 2.2z"/></svg>' },
+  frost: { name:'FROST', rule:'low', color:'#1d9bf0', soft:'rgba(56,182,255,.22)',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#1d9bf0" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10M12 2l-2.5 3M12 2l2.5 3M12 22l-2.5-3M12 22l2.5-3"/></svg>' },
+  volt: { name:'VOLT', rule:'even', color:'#e8a200', soft:'rgba(255,194,31,.26)',
+    icon:'<svg viewBox="0 0 24 24" fill="#e8a200" aria-hidden="true"><path d="M13.2 1.8 4.4 13.6h6.1L8.8 22.2l8.8-11.8h-6.1z"/></svg>' },
+  grove: { name:'GROVE', rule:'odd', color:'#17b364', soft:'rgba(61,220,132,.22)',
+    icon:'<svg viewBox="0 0 24 24" fill="#17b364" aria-hidden="true"><path d="M20.5 3.5C11 3.5 4.6 9.6 4 18.6c-.1 1 .8 1.9 1.8 1.8C14.9 19.7 20.5 13.2 20.5 3.5zM6.2 18.2C8.6 12.8 12.4 8.9 17.6 6.1 13.3 9.8 9.8 13.9 7.6 19z"/></svg>' },
+};
+const RULES = {
+  high:{ label:'HIGHEST WINS', short:'HIGHEST', sub:'Bigger number takes the round' },
+  low: { label:'LOWEST WINS',  short:'LOWEST',  sub:'Smaller number takes the round' },
+  even:{ label:'EVEN +10',     short:'EVEN +10',sub:'Even numbers get +10 power' },
+  odd: { label:'ODD +10',      short:'ODD +10', sub:'Odd numbers get +10 power' },
+};
+const CLAN_KEYS = Object.keys(CLANS);
+
+/** Deterministic RNG (mulberry32) so ?seed=N replays the same match. */
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** 36-card deck: 4 clans x values 1..9, shuffled with rng. */
+function buildDeck(rng){
+  const deck = [];
+  for (const clan of CLAN_KEYS) for (let v = 1; v <= 9; v++) deck.push({ clan, value: v });
+  for (let i = deck.length - 1; i > 0; i--){
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+/** A card's fighting power under a rule. Parity rules grant +10. */
+function power(card, rule){
+  if (rule === 'low') return -card.value;
+  if (rule === 'even') return card.value + (card.value % 2 === 0 ? 10 : 0);
+  if (rule === 'odd') return card.value + (card.value % 2 === 1 ? 10 : 0);
+  return card.value; // high
+}
+function bonusOf(card, rule){
+  return (rule === 'even' && card.value % 2 === 0) || (rule === 'odd' && card.value % 2 === 1) ? 10 : 0;
+}
+/** 1 if a beats b under rule, -1 if b beats a, 0 for a draw. */
+function compare(a, b, rule){
+  const d = power(a, rule) - power(b, rule);
+  return d > 0 ? 1 : d < 0 ? -1 : 0;
+}
+/** Expected outcome of playing `card` vs an unknown opposing value 1..9. */
+function expectedOutcome(card, rule){
+  let sum = 0, wins = 0;
+  for (let v = 1; v <= 9; v++){
+    const r = compare(card, { clan:'ember', value:v }, rule);
+    sum += r; if (r > 0) wins++;
+  }
+  return { ev: sum / 9, winProb: wins / 9 };
+}
+/** How much a remaining hand loves a rule: best reply vs each opposing value. */
+function handAdvantage(hand, rule){
+  if (!hand.length) return 0;
+  let sum = 0;
+  for (let v = 1; v <= 9; v++){
+    let best = -1;
+    for (const c of hand) best = Math.max(best, compare(c, { clan:'ember', value:v }, rule));
+    sum += best;
+  }
+  return sum / 9;
+}
+/**
+ * Pick the CPU's card index.
+ * rookie: random. adept: greedy for this round but sloppy — one pick in four
+ * is careless, and it barely plans the flip. master: never sloppy, and it
+ * prices the rule flip — winning with a card whose clan suits the rest of
+ * its hand is worth extra; winning into a bad rule is not.
+ */
+function aiPick(hand, rule, level, rng, cpuScore, youScore){
+  if (level === 'rookie') return Math.floor(rng() * hand.length);
+  if (level === 'adept' && rng() < 0.25) return Math.floor(rng() * hand.length);
+  let bestIdx = 0, bestScore = -Infinity;
+  for (let i = 0; i < hand.length; i++){
+    const card = hand[i];
+    const { ev, winProb } = expectedOutcome(card, rule);
+    let score = ev * 2 + rng() * 0.02;
+    if (level === 'adept'){
+      if (card.value === 9 || card.value === 1) score -= 0.12; // don't burn extremes cheaply
+    } else { // master
+      const rest = hand.filter((_, k) => k !== i);
+      const nextRule = CLANS[card.clan].rule;
+      score += winProb * 0.85 * handAdvantage(rest, nextRule);
+      score -= 0.1 * Math.abs(card.value - 5) / 4; // extremes are future ammunition
+      if (cpuScore + WIN_PTS >= TARGET) score += winProb * 1.5;      // close it out
+      if (youScore + WIN_PTS >= TARGET) score += winProb * 1.2;      // must not lose
+    }
+    if (score > bestScore){ bestScore = score; bestIdx = i; }
+  }
+  return bestIdx;
+}
+/** One full simulated match between two AI levels; returns winner + rounds. */
+function simulateMatch(levelA, levelB, seed){
+  const rng = mulberry32(seed);
+  let deck = buildDeck(rng), discard = [];
+  const draw = () => {
+    if (!deck.length){ deck = discard; discard = [];
+      for (let i = deck.length - 1; i > 0; i--){ const j = Math.floor(rng()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]]; } }
+    return deck.pop();
+  };
+  const handA = Array.from({length:HAND_SIZE}, draw);
+  const handB = Array.from({length:HAND_SIZE}, draw);
+  let rule = 'high', scoreA = 0, scoreB = 0, rounds = 0;
+  while (scoreA < TARGET && scoreB < TARGET && rounds < 200){
+    rounds++;
+    const ia = aiPick(handA, rule, levelA, rng, scoreA, scoreB);
+    const ib = aiPick(handB, rule, levelB, rng, scoreB, scoreA);
+    const a = handA.splice(ia,1)[0], b = handB.splice(ib,1)[0];
+    const r = compare(a, b, rule);
+    if (r > 0){ scoreA += WIN_PTS; rule = CLANS[a.clan].rule; }
+    else if (r < 0){ scoreB += WIN_PTS; rule = CLANS[b.clan].rule; }
+    else { scoreA += DRAW_PTS; scoreB += DRAW_PTS; }
+    discard.push(a, b);
+    handA.push(draw()); handB.push(draw());
+  }
+  return { winner: scoreA >= TARGET && scoreA >= scoreB ? 'A' : 'B', rounds, scoreA, scoreB };
+}
+const RuleFlipLogic = { TARGET, HAND_SIZE, WIN_PTS, DRAW_PTS, CLANS, RULES, CLAN_KEYS,
+  mulberry32, buildDeck, power, bonusOf, compare, expectedOutcome, handAdvantage, aiPick, simulateMatch };
+if (typeof module !== 'undefined' && module.exports) module.exports = RuleFlipLogic;
+if (typeof window !== 'undefined') window.RuleFlipLogic = RuleFlipLogic;
+</script>
+<script>
+'use strict';
+/* ================= Rule Flip — UI, animation, sound ================= */
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+const seedParam = parseInt(params.get('seed') ?? '', 10);
+let rng = mulberry32(Number.isInteger(seedParam) ? seedParam : (Math.random() * 4294967296) >>> 0);
+
+const LEVELS = { rookie:'ROOKIE', adept:'ADEPT', master:'MASTER' };
+const state = {
+  screen:'title', level:'adept', rule:'high', round:1,
+  scoreYou:0, scoreCpu:0, hand:[], cpuHand:[], deck:[], discard:[],
+  busy:false, sound:true, playedYou:null, playedCpu:null, cpuCommit:0,
+};
+let record = { w:0, l:0 };
+try { record = JSON.parse(localStorage.getItem('rule-flip.record') || '{"w":0,"l":0}'); } catch(e){}
+
+/* ---------- sound: tiny WebAudio synth, no files ---------- */
+let audioCtx = null, audioUnlocked = false;
+document.addEventListener('pointerdown', () => { audioUnlocked = true; }, { once:true });
+document.addEventListener('keydown', () => { audioUnlocked = true; }, { once:true });
+function beep(freq, dur, type, gain, when){
+  if (!state.sound || !audioUnlocked) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t = audioCtx.currentTime + (when || 0);
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = type || 'sine'; osc.frequency.value = freq;
+    g.gain.setValueAtTime(gain || .12, t);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur + .02);
+  } catch(e){ /* audio unavailable: game stays silent */ }
+}
+const sfx = {
+  deal(){ beep(520,.07,'triangle',.06); beep(660,.07,'triangle',.05,.05); },
+  flip(){ beep(340,.09,'square',.045); beep(720,.1,'triangle',.07,.06); },
+  win(){ [523,659,784].forEach((f,i)=>beep(f,.16,'triangle',.11,i*.09)); },
+  lose(){ [392,330,262].forEach((f,i)=>beep(f,.18,'triangle',.1,i*.1)); },
+  draw(){ beep(440,.14,'sine',.09); beep(440,.14,'sine',.09,.16); },
+  rule(){ beep(880,.12,'sine',.08); beep(1175,.16,'sine',.08,.09); },
+  fanfare(){ [523,659,784,1047,784,1047].forEach((f,i)=>beep(f,.24,'triangle',.12,i*.13)); },
+};
+
+/* ---------- card DOM ---------- */
+function cardEl(card, opts){
+  opts = opts || {};
+  const clan = CLANS[card.clan];
+  const el = document.createElement(opts.button ? 'button' : 'div');
+  if (opts.button) el.type = 'button';
+  el.className = 'card' + (opts.cls ? ' ' + opts.cls : '') + (opts.faceDown ? ' face-down' : '');
+  el.style.setProperty('--clan', clan.color);
+  el.style.setProperty('--clan-soft', clan.soft);
+  if (opts.delay) el.style.animationDelay = opts.delay + 'ms';
+  const label = clan.name + ' ' + card.value + '. If it wins, next rule: ' + RULES[clan.rule].label;
+  el.setAttribute('aria-label', opts.faceDown ? 'Face-down CPU card' : label);
+  if (opts.button) el.title = label;
+  el.innerHTML =
+    '<div class="inner">' +
+      '<div class="face front">' +
+        '<div class="corner">' + card.value + clan.icon + '</div>' +
+        '<div class="big-num">' + card.value + '</div>' +
+        '<div class="clan-icon">' + clan.icon + '</div>' +
+        '<div class="clan-name">' + clan.name + '</div>' +
+        '<div class="next-rule"><small>WIN → NEXT RULE</small>' + RULES[clan.rule].short + '</div>' +
+        (opts.bonus ? '<div class="bonus-badge">+10</div>' : '') +
+      '</div>' +
+      '<div class="face back"><div class="mono">RF</div><div class="mono-sub">RULE FLIP</div></div>' +
+    '</div>';
+  return el;
+}
+function emptySlot(){
+  const d = document.createElement('div');
+  d.className = 'slot-empty'; d.textContent = '?';
+  return d;
+}
+
+/* ---------- rendering ---------- */
+function renderScores(){
+  $('scoreYou').textContent = state.scoreYou;
+  $('scoreCpu').textContent = state.scoreCpu;
+  $('barYou').style.width = Math.min(100, state.scoreYou / TARGET * 100) + '%';
+  $('barCpu').style.width = Math.min(100, state.scoreCpu / TARGET * 100) + '%';
+  $('roundInfo').textContent = 'ROUND ' + state.round;
+  $('cpuName').textContent = 'CPU · ' + LEVELS[state.level];
+  $('oppLabel').textContent = 'CPU HAND · ' + LEVELS[state.level];
+  $('deckInfo').textContent = 'DECK ' + state.deck.length;
+  $('recordYou').textContent = (record.w + record.l) ? ('W ' + record.w + ' · L ' + record.l) : '';
+}
+function renderRule(flip){
+  const inner = $('ruleInner');
+  inner.dataset.rule = state.rule;
+  $('ruleLabel').textContent = RULES[state.rule].label;
+  $('ruleSub').textContent = RULES[state.rule].sub;
+  if (flip){
+    inner.classList.remove('flipping'); void inner.offsetWidth;
+    inner.classList.add('flipping'); sfx.rule();
+  }
+}
+function renderHands(dealAnim){
+  const opp = $('oppRow'); opp.innerHTML = '';
+  state.cpuHand.forEach((c, i) => opp.appendChild(
+    cardEl(c, { cls:'small' + (dealAnim ? ' dealing' : ''), faceDown:true, delay:i * 70 })));
+  const hand = $('handRow'); hand.innerHTML = '';
+  state.hand.forEach((c, i) => {
+    const playable = state.screen === 'play' && !state.busy;
+    const el = cardEl(c, { button:true, cls:(playable ? 'playable' : '') + (dealAnim ? ' dealing' : ''), delay:i * 70 });
+    el.disabled = !playable;
+    el.addEventListener('click', () => playCard(i));
+    hand.appendChild(el);
+  });
+  renderScores();
+}
+function renderArena(youCard, cpuCard, opts){
+  opts = opts || {};
+  const sy = $('slotYou'), sc = $('slotCpu');
+  sy.innerHTML = ''; sc.innerHTML = '';
+  sy.appendChild(youCard ? cardEl(youCard, { cls:'arena-card' + (opts.youCls || ''), bonus:opts.youBonus }) : emptySlot());
+  const cpuEl = cpuCard
+    ? cardEl(cpuCard, { cls:'arena-card' + (opts.cpuCls || ''), faceDown:!!opts.cpuFaceDown, bonus:opts.cpuBonus })
+    : emptySlot();
+  sc.appendChild(cpuEl);
+  return cpuEl;
+}
+function say(html){ $('message').innerHTML = html; $('status').textContent = $('message').textContent; }
+function hint(html){ $('hint').innerHTML = html; }
+function defaultHint(){
+  hint('Rule now: <b>' + RULES[state.rule].label + '</b> — the winner\'s clan flips it next round. ' +
+       'Keys <kbd>1</kbd>–<kbd>5</kbd> play a card.');
+}
+
+/* ---------- match flow ---------- */
+function drawCard(){
+  if (!state.deck.length){
+    state.deck = state.discard; state.discard = [];
+    for (let i = state.deck.length - 1; i > 0; i--){
+      const j = Math.floor(rng() * (i + 1));
+      [state.deck[i], state.deck[j]] = [state.deck[j], state.deck[i]];
+    }
+  }
+  return state.deck.pop();
+}
+function newMatch(){
+  state.deck = buildDeck(rng); state.discard = [];
+  state.hand = Array.from({length:HAND_SIZE}, drawCard);
+  state.cpuHand = Array.from({length:HAND_SIZE}, drawCard);
+  state.scoreYou = 0; state.scoreCpu = 0; state.round = 1;
+  state.rule = 'high'; state.busy = false; state.playedYou = state.playedCpu = null;
+  commitCpu();
+  renderRule(false); renderArena(null, null); renderHands(true);
+  say('Round 1 — <span class="hl">HIGHEST WINS</span>. Pick a card!');
+  defaultHint(); sfx.deal();
+}
+function startPlay(){
+  $('titleOverlay').hidden = true;
+  $('endOverlay').hidden = true;
+  state.screen = 'play';
+  newMatch();
+}
+function playCard(index){
+  if (state.screen !== 'play' || state.busy || !state.hand[index]) return;
+  state.busy = true;
+  const youCard = state.hand.splice(index, 1)[0];
+  state.playedYou = youCard;
+  sfx.flip();
+  renderArena(youCard, null);
+  renderHands(false);
+  say('You play <span class="hl">' + CLANS[youCard.clan].name + ' ' + youCard.value + '</span>… CPU is thinking…');
+  setTimeout(() => cpuReveal(youCard), shot ? 0 : 620);
+}
+/** The CPU commits its card at the start of the round, before you play:
+ *  the duel is simultaneous, it never reacts to your actual card. */
+function commitCpu(){
+  state.cpuCommit = aiPick(state.cpuHand, state.rule, state.level, rng, state.scoreCpu, state.scoreYou);
+}
+function cpuReveal(youCard){
+  const cpuCard = state.cpuHand.splice(state.cpuCommit, 1)[0];
+  state.playedCpu = cpuCard;
+  renderHands(false);
+  const cpuEl = renderArena(youCard, cpuCard, { cpuFaceDown:true });
+  sfx.flip();
+  setTimeout(() => {
+    cpuEl.classList.remove('face-down');
+    sfx.flip();
+    setTimeout(() => resolveRound(youCard, cpuCard), shot ? 0 : 520);
+  }, shot ? 0 : 380);
+}
+function resolveRound(youCard, cpuCard){
+  const rule = state.rule;
+  const r = compare(youCard, cpuCard, rule);
+  const youBonus = bonusOf(youCard, rule) > 0, cpuBonus = bonusOf(cpuCard, rule) > 0;
+  let nextRule = rule, msg;
+  if (r > 0){
+    state.scoreYou += WIN_PTS; nextRule = CLANS[youCard.clan].rule; sfx.win();
+    msg = '🎉 You win <span class="hl">+' + WIN_PTS + '</span>! Your ' + CLANS[youCard.clan].name +
+          ' flips next rule → <span class="hl">' + RULES[nextRule].label + '</span>';
+  } else if (r < 0){
+    state.scoreCpu += WIN_PTS; nextRule = CLANS[cpuCard.clan].rule; sfx.lose();
+    msg = '💥 CPU wins <span class="hl">+' + WIN_PTS + '</span>. Its ' + CLANS[cpuCard.clan].name +
+          ' flips next rule → <span class="hl">' + RULES[nextRule].label + '</span>';
+  } else {
+    state.scoreYou += DRAW_PTS; state.scoreCpu += DRAW_PTS; sfx.draw();
+    msg = '🤝 Draw — <span class="hl">+' + DRAW_PTS + ' each</span>. The rule stays <span class="hl">' +
+          RULES[rule].label + '</span>.';
+  }
+  renderArena(youCard, cpuCard, {
+    youCls: r > 0 ? ' winner' : r < 0 ? ' loser' : '',
+    cpuCls: r < 0 ? ' winner' : r > 0 ? ' loser' : '',
+    youBonus, cpuBonus,
+  });
+  const winSlot = r > 0 ? $('slotYou') : r < 0 ? $('slotCpu') : null;
+  if (winSlot){
+    const fly = document.createElement('div');
+    fly.className = 'pts-fly'; fly.textContent = '+' + WIN_PTS;
+    winSlot.querySelector('.card').appendChild(fly);
+  }
+  say(msg); renderScores();
+  setTimeout(() => endRound(youCard, cpuCard, nextRule), shot ? 0 : 1750);
+}
+function endRound(youCard, cpuCard, nextRule){
+  state.discard.push(youCard, cpuCard);
+  state.playedYou = state.playedCpu = null;
+  if (state.scoreYou >= TARGET || state.scoreCpu >= TARGET){ endMatch(); return; }
+  state.round++;
+  state.rule = nextRule;
+  state.hand.push(drawCard());
+  state.cpuHand.push(drawCard());
+  state.busy = false;
+  commitCpu();
+  renderRule(true); renderArena(null, null); renderHands(true);
+  say('Round ' + state.round + ' — <span class="hl">' + RULES[state.rule].label + '</span>. Your move!');
+  defaultHint(); sfx.deal();
+}
+function endMatch(){
+  state.screen = 'over'; state.busy = false;
+  const won = state.scoreYou >= TARGET && state.scoreYou >= state.scoreCpu;
+  if (!shot){
+    if (won) record.w++; else record.l++;
+    try { localStorage.setItem('rule-flip.record', JSON.stringify(record)); } catch(e){}
+  }
+  renderHands(false); renderScores();
+  const title = $('endTitle');
+  title.textContent = won ? '🏆 YOU WIN!' : '🤖 CPU WINS';
+  title.className = won ? 'win' : 'loss';
+  $('endLine').innerHTML = won
+    ? 'You bent the rules — literally — and reached <span class="hl">' + TARGET + '</span> first.'
+    : 'The CPU flipped the rules its way this time. Run it back?';
+  $('finalYou').textContent = state.scoreYou;
+  $('finalCpu').textContent = state.scoreCpu;
+  $('endStats').textContent = 'Final score after ' + state.round + ' rounds · CPU level: ' +
+    LEVELS[state.level] + ' · Your record: W ' + record.w + ' · L ' + record.l;
+  $('endOverlay').hidden = false;
+  say(won ? '🏆 Match won ' + state.scoreYou + '–' + state.scoreCpu + '!' :
+            'Match lost ' + state.scoreYou + '–' + state.scoreCpu + '.');
+  if (won){ sfx.fanfare(); confetti(); } else sfx.lose();
+}
+function confetti(){
+  const colors = ['#ff5a3c','#38b6ff','#ffc21f','#3ddc84','#ff6ec7','#a78bfa'];
+  for (let i = 0; i < 90; i++){
+    const d = document.createElement('div');
+    d.className = 'confetti';
+    d.style.left = (rng() * 100) + 'vw';
+    d.style.background = colors[i % colors.length];
+    d.style.animationDuration = (2.2 + rng() * 1.8) + 's';
+    d.style.animationDelay = (rng() * .7) + 's';
+    if (shot) d.style.top = (rng() * 70) + 'vh';
+    document.body.appendChild(d);
+    if (!shot) setTimeout(() => d.remove(), 5200);
+  }
+}
+
+/* ---------- controls ---------- */
+function setLevel(level){
+  state.level = level;
+  document.querySelectorAll('[data-level]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.level === level)));
+  renderScores();
+  if (state.screen === 'play' && !state.busy) commitCpu();
+  if (state.screen === 'play') say('CPU difficulty: <span class="hl">' + LEVELS[level] + '</span>. Your move!');
+}
+document.querySelectorAll('[data-level]').forEach(b =>
+  b.addEventListener('click', () => setLevel(b.dataset.level)));
+$('playBtn').addEventListener('click', startPlay);
+$('rematchBtn').addEventListener('click', startPlay);
+$('restartBtn').addEventListener('click', () => { if (state.screen !== 'title') startPlay(); });
+$('soundBtn').addEventListener('click', toggleSound);
+function toggleSound(){
+  state.sound = !state.sound;
+  $('soundBtn').textContent = state.sound ? '🔊' : '🔇';
+  if (state.sound) sfx.rule();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'm' || e.key === 'M'){ toggleSound(); return; }
+  if (e.key === 'r' || e.key === 'R'){ if (state.screen !== 'title') startPlay(); return; }
+  if (state.screen === 'title' && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); startPlay(); return; }
+  if (state.screen === 'over' && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); startPlay(); return; }
+  const n = parseInt(e.key, 10);
+  if (state.screen === 'play' && n >= 1 && n <= state.hand.length) playCard(n - 1);
+});
+$('clanLegend').innerHTML = CLAN_KEYS.map(k =>
+  '<span class="clan-chip" style="--clan:' + CLANS[k].color + '">' + CLANS[k].icon +
+  CLANS[k].name + ' → ' + RULES[CLANS[k].rule].label + '</span>').join('');
+
+/* ---------- screenshot staging (?shot=title|table|win|loss&seed=N) ----------
+   Stages real game states through the same renderers, so screenshots are
+   genuine renders of this code. Deterministic for a given seed. */
+function stageShot(name){
+  document.body.classList.add('shot');
+  state.screen = 'play';
+  newMatch();
+  if (name === 'title'){
+    state.screen = 'title';
+    $('titleOverlay').hidden = false;
+    renderHands(false);
+  } else if (name === 'table'){
+    $('titleOverlay').hidden = true;
+    state.scoreYou = 9; state.scoreCpu = 6; state.round = 4; state.rule = 'even';
+    state.deck = state.deck.slice(0, 20);
+    const youCard = { clan:'ember', value:8 }, cpuCard = { clan:'volt', value:5 };
+    state.hand = [{clan:'frost',value:2},{clan:'grove',value:7},{clan:'volt',value:4},
+                  {clan:'ember',value:9},{clan:'grove',value:3}];
+    state.cpuHand = [{clan:'frost',value:6},{clan:'ember',value:3},{clan:'grove',value:8},
+                     {clan:'volt',value:2},{clan:'frost',value:9}];
+    renderRule(false);
+    renderArena(youCard, cpuCard, { youCls:' winner', cpuCls:' loser', youBonus:true });
+    const fly = document.createElement('div');
+    fly.className = 'pts-fly'; fly.textContent = '+' + WIN_PTS;
+    $('slotYou').querySelector('.card').appendChild(fly);
+    say('🎉 You win <span class="hl">+3</span>! Even 8 gets +10 — your EMBER flips next rule → ' +
+        '<span class="hl">HIGHEST WINS</span>');
+    renderHands(false); defaultHint();
+  } else if (name === 'win' || name === 'loss'){
+    $('titleOverlay').hidden = true;
+    state.round = 9; state.deck = state.deck.slice(0, 10);
+    record = name === 'win' ? { w:3, l:1 } : { w:2, l:2 };
+    state.scoreYou = name === 'win' ? 18 : 9;
+    state.scoreCpu = name === 'win' ? 9 : 18;
+    state.rule = name === 'win' ? 'high' : 'low';
+    renderRule(false); renderHands(false);
+    endMatch();
+  }
+  let painted = 0;
+  (function paint(){
+    painted++;
+    if (painted < 3) requestAnimationFrame(paint);
+    else window.__shotReady = true;
+  })();
+}
+if (shot) stageShot(shot);
+else { newMatch(); state.screen = 'title'; renderHands(false);
+  say('Welcome to <span class="hl">RULE FLIP</span> — press PLAY!'); }
+</script>
+</body>
+</html>
